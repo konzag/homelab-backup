@@ -4,7 +4,7 @@ name: CI
 on:
   pull_request:
   push:
-    tags-ignore: ['release-*']   # release-<day>-<sha7> tags (release tool): no duplicate CI run
+    branches: ['**']   # branch pushes only: no release-<day>-<sha7> tag push starts a duplicate CI run. NOT tags-ignore alone: a push filter with only tags-ignore makes GitHub skip every branch push
 
 permissions:
   contents: read
