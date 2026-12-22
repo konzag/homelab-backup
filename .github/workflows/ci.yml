@@ -49,7 +49,7 @@ jobs:
 
   # Commit-signature check (push only, like the rest of this workflow: no pull_request trigger, CI-NO-CONCURRENCY).
   # Every commit of the pushed range must be `verified` by GitHub (GPG/SSH signature of a known key). A new branch
-  # (before = all zeros) is compared against staging. No checkout, no third-party action.
+  # (before = all zeros) is compared against main (this repo has no staging). No checkout, no third-party action.
   verify-signed:
     name: verify-signed
     if: github.event_name == 'push'
@@ -67,7 +67,7 @@ jobs:
         run: |
           set -euo pipefail
           base="$BEFORE"
-          if [[ "$base" =~ ^0+$ ]]; then base="staging"; fi
+          if [[ "$base" =~ ^0+$ ]]; then base="main"; fi
           rows=$(gh api "repos/$REPO/compare/$base...$AFTER" --jq '.commits[]|[.sha,.commit.verification.verified]|@tsv')
           echo "$rows"
           bad=$(printf '%s\n' "$rows" | awk -F'\t' '$2 != "true" && NF {print $1}')
