@@ -4,6 +4,7 @@ name: CI
 on:
   pull_request:
   push:
+    branches: ['**']   # branch pushes only: no release-<day>-<sha7> tag push starts a duplicate CI run. NOT tags-ignore alone: a push filter with only tags-ignore makes GitHub skip every branch push
 
 permissions:
   contents: read
@@ -44,3 +45,34 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Scan the whole history (a finding fails the job)
         run: gitleaks detect --source=. --redact -v
+
+
+  # Commit-signature check (push only, like the rest of this workflow: no pull_request trigger, CI-NO-CONCURRENCY).
+  # Every commit of the pushed range must be `verified` by GitHub (GPG/SSH signature of a known key). A new branch
+  # (before = all zeros) is compared against main (this repo has no staging). No checkout, no third-party action.
+  verify-signed:
+    name: verify-signed
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Every pushed commit is signed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+        run: |
+          set -euo pipefail
+          base="$BEFORE"
+          if [[ "$base" =~ ^0+$ ]]; then base="main"; fi
+          rows=$(gh api "repos/$REPO/compare/$base...$AFTER" --jq '.commits[]|[.sha,.commit.verification.verified]|@tsv')
+          echo "$rows"
+          bad=$(printf '%s\n' "$rows" | awk -F'\t' '$2 != "true" && NF {print $1}')
+          if [ -n "$bad" ]; then
+            echo "::error::unsigned commit(s) in the pushed range:"
+            echo "$bad"
+            exit 1
+          fi
